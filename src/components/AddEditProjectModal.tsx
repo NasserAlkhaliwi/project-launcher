@@ -253,34 +253,49 @@ export function AddEditProjectModal({
             {form.commands.map((c) => (
               <div
                 key={c.id}
-                className="grid grid-cols-12 gap-2 items-start p-2 rounded border border-zinc-200 dark:border-zinc-800"
+                className="p-2 rounded border border-zinc-200 dark:border-zinc-800 space-y-2"
               >
-                <input
-                  className={`${inputClass} col-span-3`}
-                  placeholder="Label"
-                  value={c.label}
-                  onChange={(e) => updateCommand(c.id, { label: e.target.value })}
-                />
-                <input
-                  className={`${inputClass} col-span-6 font-mono text-xs`}
-                  placeholder="Shell command"
-                  value={c.shell}
-                  onChange={(e) => updateCommand(c.id, { shell: e.target.value })}
-                />
-                <input
-                  className={`${inputClass} col-span-2 font-mono text-xs`}
-                  placeholder="cwd (rel)"
-                  value={c.cwd ?? ""}
-                  onChange={(e) => updateCommand(c.id, { cwd: e.target.value })}
-                />
-                <button
-                  type="button"
-                  onClick={() => removeCommand(c.id)}
-                  className="col-span-1 p-2 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 hover:text-red-600"
-                  title="Remove"
-                >
-                  <TrashIcon size={14} />
-                </button>
+                <div className="grid grid-cols-12 gap-2 items-start">
+                  <input
+                    className={`${inputClass} col-span-3`}
+                    placeholder="Label"
+                    value={c.label}
+                    onChange={(e) => updateCommand(c.id, { label: e.target.value })}
+                  />
+                  <input
+                    className={`${inputClass} col-span-6 font-mono text-xs`}
+                    placeholder="Shell command"
+                    value={c.shell}
+                    onChange={(e) => updateCommand(c.id, { shell: e.target.value })}
+                  />
+                  <input
+                    className={`${inputClass} col-span-2 font-mono text-xs`}
+                    placeholder="cwd (rel)"
+                    value={c.cwd ?? ""}
+                    onChange={(e) => updateCommand(c.id, { cwd: e.target.value })}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeCommand(c.id)}
+                    className="col-span-1 p-2 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 hover:text-red-600"
+                    title="Remove"
+                  >
+                    <TrashIcon size={14} />
+                  </button>
+                </div>
+                <label className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={!!c.runInExternalTerminal}
+                    onChange={(e) =>
+                      updateCommand(c.id, {
+                        runInExternalTerminal: e.target.checked,
+                      })
+                    }
+                    className="rounded border-zinc-300 dark:border-zinc-600 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  Run in external terminal (no live logs, no Stop button)
+                </label>
               </div>
             ))}
           </div>

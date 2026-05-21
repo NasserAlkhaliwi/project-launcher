@@ -1,10 +1,13 @@
 mod commands;
+mod process;
 
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Manager, WindowEvent,
 };
+
+use crate::process::ProcessRegistry;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -25,6 +28,7 @@ pub fn run() {
     }
 
     builder
+        .manage(ProcessRegistry::default())
         .invoke_handler(tauri::generate_handler![
             commands::load_config,
             commands::save_config,
@@ -35,6 +39,11 @@ pub fn run() {
             commands::run_command,
             commands::open_in_explorer,
             commands::autodiscover_ides,
+            process::start_command,
+            process::stop_command,
+            process::get_running_state,
+            process::get_command_logs,
+            process::clear_command_logs,
         ])
         .setup(|app| {
             let show_item = MenuItem::with_id(app, "show", "Show", true, None::<&str>)?;

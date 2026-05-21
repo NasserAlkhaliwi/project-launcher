@@ -9,6 +9,28 @@ export interface ProjectCommand {
   shell: string;
   cwd?: string | null;
   lastRunAt?: number | null;
+  runInExternalTerminal?: boolean;
+}
+
+export type LogStream = "stdout" | "stderr";
+
+export interface LogLine {
+  line: string;
+  stream: LogStream;
+  ts: number;
+}
+
+export interface CommandLogEvent {
+  commandId: string;
+  line: string;
+  stream: LogStream;
+  ts: number;
+}
+
+export interface CommandExitedEvent {
+  commandId: string;
+  code: number | null;
+  intentional: boolean;
 }
 
 export interface Project {

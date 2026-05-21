@@ -49,6 +49,8 @@ pub struct ProjectCommand {
     pub cwd: Option<String>,
     #[serde(default)]
     pub last_run_at: Option<i64>,
+    #[serde(default)]
+    pub run_in_external_terminal: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

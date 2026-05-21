@@ -11,6 +11,8 @@
     "core:window:allow-unminimize",
     "core:window:allow-close",
     "core:webview:default",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
     "opener:default",
     "dialog:default"
   ]

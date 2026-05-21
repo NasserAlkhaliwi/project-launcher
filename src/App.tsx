@@ -3,15 +3,21 @@ import type { AppConfig, Project, ProjectCommand } from "./lib/types";
 import {
   autodiscoverIdes,
   getConfigPath,
+  getRunningState,
   loadConfig,
+  onCommandExited,
   openInIde,
   runCommand,
   saveConfig,
+  startCommand,
+  stopCommand,
 } from "./lib/api";
 import { ProjectCard } from "./components/ProjectCard";
 import { AddEditProjectModal } from "./components/AddEditProjectModal";
 import { SettingsModal } from "./components/SettingsModal";
 import { ConfirmDialog } from "./components/ConfirmDialog";
+import { LogsModal } from "./components/LogsModal";
+import { ToastStack, type ToastItem } from "./components/Toast";
 import { GearIcon, PlusIcon } from "./components/Icon";
 
 type ModalState =
@@ -19,13 +25,17 @@ type ModalState =
   | { kind: "add" }
   | { kind: "edit"; project: Project }
   | { kind: "settings" }
-  | { kind: "confirmDelete"; project: Project };
+  | { kind: "confirmDelete"; project: Project }
+  | { kind: "logs"; projectId: string; initialCommandId?: string };
 
 function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [configPath, setConfigPath] = useState<string>("");
   const [modal, setModal] = useState<ModalState>({ kind: "none" });
   const [error, setError] = useState<string | null>(null);
+  const [runningIds, setRunningIds] = useState<Set<string>>(new Set());
+  const [erroredIds, setErroredIds] = useState<Set<string>>(new Set());
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   useEffect(() => {
     (async () => {
@@ -64,6 +74,61 @@ function App() {
     if (config.settings.theme === "dark") root.classList.add("dark");
     else root.classList.remove("dark");
   }, [config?.settings.theme]);
+
+  const pushToast = useCallback((message: string, tone: ToastItem["tone"] = "info") => {
+    setToasts((prev) => [
+      ...prev,
+      { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, message, tone },
+    ]);
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const findCommand = useCallback(
+    (commandId: string): { project: Project; cmd: ProjectCommand } | null => {
+      if (!config) return null;
+      for (const p of config.projects) {
+        const cmd = p.commands.find((c) => c.id === commandId);
+        if (cmd) return { project: p, cmd };
+      }
+      return null;
+    },
+    [config],
+  );
+
+  useEffect(() => {
+    let unlistenExited: (() => void) | null = null;
+    (async () => {
+      try {
+        const ids = await getRunningState();
+        setRunningIds(new Set(ids));
+      } catch {
+        /* ignore */
+      }
+      unlistenExited = await onCommandExited((evt) => {
+        setRunningIds((prev) => {
+          if (!prev.has(evt.commandId)) return prev;
+          const next = new Set(prev);
+          next.delete(evt.commandId);
+          return next;
+        });
+        if (!evt.intentional && evt.code !== null && evt.code !== 0) {
+          setErroredIds((prev) => new Set(prev).add(evt.commandId));
+          const found = findCommandRef.current?.(evt.commandId);
+          const label =
+            found?.cmd.label?.trim() || found?.cmd.shell || evt.commandId;
+          pushToast(`${label} exited with code ${evt.code}`, "error");
+        }
+      });
+    })();
+    return () => {
+      if (unlistenExited) unlistenExited();
+    };
+  }, [pushToast]);
+
+  const findCommandRef = useRefValue(findCommand);
 
   const updateConfig = useCallback(
     (mutator: (prev: AppConfig) => AppConfig) => {
@@ -121,43 +186,86 @@ function App() {
     [config],
   );
 
-  const handleRunCommand = useCallback(
+  const markRanNow = useCallback(
+    (projectId: string, commandId: string) => {
+      const now = Date.now();
+      updateConfig((prev) => ({
+        ...prev,
+        projects: prev.projects.map((p) =>
+          p.id !== projectId
+            ? p
+            : {
+                ...p,
+                commands: p.commands.map<ProjectCommand>((c) =>
+                  c.id === commandId ? { ...c, lastRunAt: now } : c,
+                ),
+              },
+        ),
+      }));
+    },
+    [updateConfig],
+  );
+
+  const acknowledgeError = useCallback((commandId: string) => {
+    setErroredIds((prev) => {
+      if (!prev.has(commandId)) return prev;
+      const next = new Set(prev);
+      next.delete(commandId);
+      return next;
+    });
+  }, []);
+
+  const handleStartCommand = useCallback(
     async (project: Project, commandId: string) => {
       if (!config) return;
       const cmd = project.commands.find((c) => c.id === commandId);
       if (!cmd) return;
+      acknowledgeError(commandId);
       try {
-        await runCommand({
-          shell: cmd.shell,
-          projectPath: project.path,
-          cwdRel: cmd.cwd,
-          terminal: config.settings.defaultTerminal,
-        });
-        const now = Date.now();
-        updateConfig((prev) => ({
-          ...prev,
-          projects: prev.projects.map((p) =>
-            p.id !== project.id
-              ? p
-              : {
-                  ...p,
-                  commands: p.commands.map<ProjectCommand>((c) =>
-                    c.id === commandId ? { ...c, lastRunAt: now } : c,
-                  ),
-                },
-          ),
-        }));
+        if (cmd.runInExternalTerminal) {
+          await runCommand({
+            shell: cmd.shell,
+            projectPath: project.path,
+            cwdRel: cmd.cwd,
+            terminal: config.settings.defaultTerminal,
+          });
+        } else {
+          await startCommand({
+            commandId: cmd.id,
+            shell: cmd.shell,
+            projectPath: project.path,
+            cwdRel: cmd.cwd,
+          });
+          setRunningIds((prev) => new Set(prev).add(cmd.id));
+        }
+        markRanNow(project.id, cmd.id);
       } catch (e) {
         setError(String(e));
       }
     },
-    [config, updateConfig],
+    [config, acknowledgeError, markRanNow],
+  );
+
+  const handleStopCommand = useCallback(
+    async (commandId: string) => {
+      try {
+        await stopCommand(commandId);
+      } catch (e) {
+        setError(String(e));
+      }
+    },
+    [],
   );
 
   const editingProject = useMemo(
     () => (modal.kind === "edit" ? modal.project : undefined),
     [modal],
   );
+
+  const logsProject = useMemo(() => {
+    if (modal.kind !== "logs" || !config) return null;
+    return config.projects.find((p) => p.id === modal.projectId) ?? null;
+  }, [modal, config]);
 
   if (!config) {
     return (
@@ -215,8 +323,14 @@ function App() {
                 key={p.id}
                 project={p}
                 settings={config.settings}
+                runningIds={runningIds}
+                erroredIds={erroredIds}
                 onOpenIde={() => handleOpenIde(p)}
-                onRunCommand={(cid) => handleRunCommand(p, cid)}
+                onStartCommand={(cid) => handleStartCommand(p, cid)}
+                onStopCommand={(cid) => handleStopCommand(cid)}
+                onOpenLogs={(cid) =>
+                  setModal({ kind: "logs", projectId: p.id, initialCommandId: cid })
+                }
                 onEdit={() => setModal({ kind: "edit", project: p })}
                 onDelete={() => setModal({ kind: "confirmDelete", project: p })}
               />
@@ -258,8 +372,28 @@ function App() {
         }
         onCancel={() => setModal({ kind: "none" })}
       />
+
+      <LogsModal
+        open={modal.kind === "logs"}
+        project={logsProject}
+        initialCommandId={
+          modal.kind === "logs" ? modal.initialCommandId : undefined
+        }
+        runningIds={runningIds}
+        erroredIds={erroredIds}
+        onClose={() => setModal({ kind: "none" })}
+        onAcknowledgeError={acknowledgeError}
+      />
+
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
+}
+
+function useRefValue<T>(value: T): { current: T } {
+  const [ref] = useState(() => ({ current: value }));
+  ref.current = value;
+  return ref;
 }
 
 function EmptyState({ onAdd }: { onAdd: () => void }) {
