@@ -89,8 +89,8 @@ src-tauri/
 ## Getting started
 
 ```bash
-git clone https://github.com/NasserAlkhaliwi/My-Project-Launcher.git
-cd My-Project-Launcher
+git clone https://github.com/NasserAlkhaliwi/project-launcher.git
+cd project-launcher
 npm ci
 ```
 
