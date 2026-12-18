@@ -13,7 +13,7 @@ Built with **Tauri 2** (Rust backend) and **React + TypeScript** (frontend).
 - **Stack auto-detection.** When you pick a folder, the backend inspects it and pre-fills the form:
   - `package.json` marks the project as Node and suggests the `dev`, `start`, `build` and `test` scripts that exist.
   - `requirements.txt`, `pyproject.toml` or top-level `.py` files mark it as Python and suggest a run command for the first entry point found (`manage.py`, `bot.py`, `main.py`, `app.py`, `run.py`, `server.py`, `start.py`). A local `.venv` or `venv` interpreter is used when present.
-  - `frontend/` and `backend/` subfolders mark it as Mixed and detect each side separately.
+  - `package.json` together with Python files in the same folder marks it as Mixed; `frontend/` and `backend/` subfolders also mark it as Mixed and detect each side separately.
   - `.vscode/` suggests VS Code; `.idea/` or a Python-only project suggests PyCharm.
   - Everything detected stays editable.
 - **Open in IDE.** VS Code, PyCharm, or any editor through a custom command template with a `{path}` placeholder (set globally or per project).
